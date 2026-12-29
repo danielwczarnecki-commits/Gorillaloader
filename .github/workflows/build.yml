@@ -1,41 +1,57 @@
-name: Build Gorilla Loader APK
+
+        name: Build Gorilla Loader APK
 
 on:
-  workflow_dispatch:
   push:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download repository
+      - name: Get project
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Install Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Install Gradle
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gradle unzip
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Set up Android
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Extract project
         run: |
-          unzip -o GorillaLoaderQuest-Source.zip -d source
+          mkdir extracted
+          unzip -q GorillaLoaderQuest-Source.zip -d extracted
 
       - name: Build APK
         run: |
-          cd source
-          gradle assembleDebug
+          PROJECT_DIR=$(find extracted -type f -name "settings.gradle.kts" -printf '%h\n' | head -n 1)
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Could not find the Android project."
+            exit 1
+          fi
+          cd "$PROJECT_DIR"
+          gradle --no-daemon assembleDebug
 
-      - name: Upload APK
+      - name: Save APK
         uses: actions/upload-artifact@v4
         with:
           name: Gorilla-Loader-APK
-          path: source/**/build/outputs/apk/debug/*.apk
-        
+          path: extracted/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
